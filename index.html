@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interaction-Weighted Resampling (IWR)</title>
+  <meta name="description" content="Learning Object Manipulation from Scratch via Contrastive Interaction" />
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {
+      delimiters: [
+        {left: '$$', right: '$$', display: true},
+        {left: '$', right: '$', display: false}
+      ]
+    });"></script>
+</head>
+<body>
+
+  <header>
+    <div class="container">
+      <h1>Learning Object Manipulation from Scratch via Contrastive Interaction</h1>
+    </div>
+  </header>
+
+  <!-- Overview -->
+  <section>
+    <div class="container">
+      <div class="box wide">
+        <h2>Overview</h2>
+        <div class="overview-row">
+          <img class="teaser-fig" src="assets/img/example-fig-1.png" alt="Motivation figure: smooth reachability in locomotion vs. piecewise mode changes in manipulation" />
+          <video src="assets/video/presentation.mp4" controls muted loop playsinline></video>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TL;DR -->
+  <section>
+    <div class="container">
+      <div class="box wide">
+        <h2>TL;DR</h2>
+
+        <div class="tldr-row">
+          <a class="tldr-label" href="#locomotion-vs-manipulation">Observation</a>
+          <div class="tldr-content">
+            CRL representation is <strong>smooth</strong> in <span class="blue">locomotion</span> but
+            <strong>piecewise nonlinear</strong> in <span class="red">manipulation</span>.
+          </div>
+        </div>
+
+        <div class="tldr-row">
+          <a class="tldr-label" href="#analysis">Analysis</a>
+          <div class="tldr-content">
+            With a Factorized MDP (FMDP) and Gaussian interpolation:
+            <ul>
+              <li><span class="blue">Locomotion</span> can be approximated by a <strong>linear</strong> transformation.</li>
+              <li><span class="red">Manipulation</span> can only be approximated by an <strong>affine</strong> transformation.</li>
+              <li>In <span class="red">manipulation</span>, energy approximation error is <strong>propagated</strong> after the first interaction.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="tldr-row">
+          <a class="tldr-label" href="#method">Method</a>
+          <div class="tldr-content">
+            <strong>Interaction-Weighted Resampling (IWR)</strong> adds sample coverage near interactions and
+            controls error propagation.
+          </div>
+        </div>
+
+        <div class="tldr-row">
+          <a class="tldr-label" href="#experiments">Result</a>
+          <div class="tldr-content">
+            IWR improves <span class="red">manipulation</span> tasks (<strong>+19.8%</strong>) on Box2D, Meta-World,
+            and Air Hockey (sim-to-real).
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Locomotion vs Manipulation -->
+  <section id="locomotion-vs-manipulation">
+    <div class="container">
+      <div class="box wide">
+        <h2>Locomotion vs. Manipulation</h2>
+
+        <div class="subsection">
+          <h3>Goal-Conditioned Reinforcement Learning (GCRL)</h3>
+          <div class="eq-row">
+            <div class="eq-label">Sampled Future Occupancy</div>
+            <div class="eq-formula">
+              $$\rho^\pi(g \mid s,a) = (1-\gamma)\sum_{k=1}^{\infty}\gamma^{k-1}p^\pi(s_{t+k}=g \mid s_t=s, a_t=a)$$
+            </div>
+          </div>
+        </div>
+
+        <div class="subsection">
+          <h3>Contrastive Reinforcement Learning (CRL)</h3>
+          <div class="eq-row">
+            <div class="eq-label">Energy Function</div>
+            <div class="eq-formula">
+              $$E^*(s,a,g) = \log \rho^\pi(g \mid s,a) - \log \bar\rho_B(g) = \phi(s,a)^\top \psi(g)$$
+            </div>
+          </div>
+          <div class="eq-row">
+            <div class="eq-label">InfoNCE Contrastive</div>
+            <div class="eq-formula">
+              $$\max_{\phi,\psi}\ \mathbb{E}\left[\log \frac{\exp(\phi(s,a)^\top \psi(g^+))}{\sum_{j=1}^{N}\exp(\phi(s,a)^\top \psi(g_j^-))}\right]$$
+            </div>
+          </div>
+        </div>
+
+        <hr class="compare-divider" />
+
+        <h3 class="centered-subtitle">t-SNE visualization of $\phi(s,a)$</h3>
+
+        <div class="compare-row">
+          <div class="compare-label blue">Locomotion</div>
+          <div class="compare-media">
+            <video src="assets/video/metaworld_reach_seed021_tsne_rollout_side_by_side.mp4" controls muted loop playsinline></video>
+          </div>
+          <div class="compare-desc"><strong>Smooth</strong> representation landscape</div>
+        </div>
+
+        <hr class="compare-divider" />
+
+        <div class="compare-row">
+          <div class="compare-label red">Manipulation</div>
+          <div class="compare-media">
+            <video src="assets/video/air_hockey_seed005_tsne_rollout_side_by_side.mp4" controls muted loop playsinline></video>
+          </div>
+          <div class="compare-desc">
+            <strong>Nonlinear</strong> representation landscape<br />
+            Limited control accuracy
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Analysis -->
+  <section id="analysis">
+    <div class="container">
+      <div class="box wide">
+        <h2>Analysis: Piecewise Nonlinearity</h2>
+
+        <div class="analysis-row">
+          <div class="analysis-text-col">
+            <p class="analysis-text">
+              <strong>Lemma 1.</strong> When <span class="red">interaction</span> happens, the next representation point $\psi_{t+1}$ can
+              only be locally approximated by an affine transformation $A_1\psi_t + b_t$, which leads to
+              <strong>piecewise nonlinearity</strong>.
+            </p>
+
+            <p class="analysis-text">
+              <strong>Proposition 1.</strong> In manipulation, actions only take effect if there is an <span class="red">interaction</span>.
+              Otherwise, object movement is <span class="blue">passive</span>, which leads to
+              <strong>error propagation</strong> in the energy function.
+            </p>
+
+            <div class="eq-display">
+              $$\sup |\widehat{E}_k - E_k| \;\propto\; \|A_0^k\|\,\|e\| \;+\; \tfrac{1}{2}\|A_0^k\|^2\|e\|^2$$
+            </div>
+          </div>
+
+          <div class="analysis-fig-col">
+            <figure class="figure">
+              <img src="assets/img/theory-illustration.png" alt="Theory illustration of piecewise affine representation dynamics around interactions" />
+            </figure>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Method -->
+  <section id="method">
+    <div class="container">
+      <div class="box wide">
+        <h2>Method</h2>
+        <figure class="figure">
+          <img src="assets/img/method_overview.png" alt="Overview of Interaction-Weighted Resampling (IWR): contrastive RL with uniform future sampling vs. interaction-aware resampling" />
+        </figure>
+
+        <figure class="figure">
+          <img src="assets/img/fig2.png" alt="IWR training pipeline: interaction-weighted resampling, CRL critic update, and actor update with replay buffer" />
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- Experiments -->
+  <section id="experiments">
+    <div class="container">
+      <div class="box wide">
+        <h2>Experiments</h2>
+
+        <div class="subsection">
+          <h3>Overall Results</h3>
+          <div class="table-wrap">
+            <table class="results-table">
+              <thead>
+                <tr>
+                  <th>Task</th>
+                  <th>PPO</th>
+                  <th>SAC</th>
+                  <th>SAC+HER</th>
+                  <th>SAC+HINT</th>
+                  <th>CRL</th>
+                  <th>CRTR</th>
+                  <th>IWR (Ours)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Air Hockey (Simulation)</td>
+                  <td>0.617</td><td>0.145</td><td>0.398</td><td>0.422</td><td>0.695</td><td>0.727</td>
+                  <td class="ours">0.742 (+2.1%)</td>
+                </tr>
+                <tr>
+                  <td>Air Hockey (real-transfer)</td>
+                  <td>0.160</td><td>0.215</td><td>0.129</td><td>0.125</td><td>0.477</td><td>0.465</td>
+                  <td class="ours">0.500 (+4.8%)</td>
+                </tr>
+                <tr class="gain-row">
+                  <td>Air Hockey (Real Robot)</td>
+                  <td>0/20</td><td>0/20</td><td>0/20</td><td>0/20</td><td>5/20</td><td>2/20</td>
+                  <td class="ours strong">12/20 (+140.0%)</td>
+                </tr>
+                <tr class="section-divider"><td colspan="8"></td></tr>
+                <tr>
+                  <td>Box2D (center)</td>
+                  <td>0.086</td><td>0.058</td><td>0.088</td><td>0.088</td><td>0.278</td><td>0.274</td>
+                  <td class="ours">0.288 (+3.6%)</td>
+                </tr>
+                <tr>
+                  <td>Box2D (goal)</td>
+                  <td>0.089</td><td>0.046</td><td>0.086</td><td>0.064</td><td>0.450</td><td>0.558</td>
+                  <td class="ours">0.709 (+27.1%)</td>
+                </tr>
+                <tr class="gain-row">
+                  <td>Box2D (hard)</td>
+                  <td>0.060</td><td>0.042</td><td>0.064</td><td>0.076</td><td>0.317</td><td>0.365</td>
+                  <td class="ours strong">0.565 (+54.8%)</td>
+                </tr>
+                <tr>
+                  <td>Box2D (hard velocity)</td>
+                  <td>0.148</td><td>0.149</td><td>0.152</td><td>0.139</td><td>0.387</td><td>0.377</td>
+                  <td class="ours">0.436 (+12.7%)</td>
+                </tr>
+                <tr>
+                  <td>Box2D (maze)</td>
+                  <td>0.033</td><td>0.012</td><td>0.031</td><td>0.035</td><td>0.217</td><td>0.206</td>
+                  <td class="ours">0.223 (+2.8%)</td>
+                </tr>
+                <tr class="section-divider"><td colspan="8"></td></tr>
+                <tr>
+                  <td>Meta-World (peg insert)</td>
+                  <td>0.000</td><td>0.000</td><td>0.000</td><td>0.000</td><td>0.430</td><td>0.367</td>
+                  <td class="ours">0.438 (+1.9%)</td>
+                </tr>
+                <tr class="gain-row">
+                  <td>Meta-World (pick place)</td>
+                  <td>0.000</td><td>0.000</td><td>0.004</td><td>0.000</td><td>0.266</td><td>0.305</td>
+                  <td class="ours strong">0.570 (+86.9%)</td>
+                </tr>
+                <tr>
+                  <td>Meta-World (push)</td>
+                  <td>0.000</td><td>0.000</td><td>0.004</td><td>0.000</td><td>0.699</td><td><strong>0.750</strong></td>
+                  <td class="ours">0.730</td>
+                </tr>
+                <tr>
+                  <td>Meta-World (sweep into)</td>
+                  <td>0.000</td><td>0.004</td><td>0.020</td><td>0.004</td><td>0.805</td><td>0.910</td>
+                  <td class="ours">0.926 (+1.8%)</td>
+                </tr>
+                <tr class="section-divider"><td colspan="8"></td></tr>
+                <tr>
+                  <td colspan="7" style="text-align:right;"><strong>Average IWR improvement</strong></td>
+                  <td class="ours strong">+19.8%</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="subsection">
+          <h3 class="centered-subtitle">Box2D (Hard)</h3>
+          <div class="compare-row">
+            <div class="compare-label">Box2D<br />(Hard)</div>
+            <div class="vs-pair">
+              <div class="vs-item">
+                <video src="assets/video/crl_rollout_grid_3x.mp4" controls muted loop playsinline></video>
+                <div class="vs-caption">CRTR (34 ticks)</div>
+              </div>
+              <div class="vs-item">
+                <video src="assets/video/iws_rollout_grid_3x.mp4" controls muted loop playsinline></video>
+                <div class="vs-caption highlight">IWR (90 ticks)</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="subsection">
+          <h3 class="centered-subtitle">Meta-World (Pick-Place)</h3>
+          <div class="compare-row">
+            <div class="compare-label">Meta-World<br />(Pick-Place)</div>
+            <div class="vs-pair">
+              <div class="vs-item">
+                <video src="assets/video/crl_rollout_grid_flipped.mp4" controls muted loop playsinline></video>
+                <div class="vs-caption">CRTR (6/20)</div>
+              </div>
+              <div class="vs-item">
+                <video src="assets/video/iws_rollout_grid_flipped.mp4" controls muted loop playsinline></video>
+                <div class="vs-caption highlight">IWR (13/20)</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="subsection">
+          <h3 class="centered-subtitle">Air-Hockey: Sim2Real Transfer</h3>
+          <div class="ah-row">
+            <div class="ah-col">
+              <figure class="figure">
+                <img src="assets/img/air_hockey_survival_rate.png" alt="Air Hockey real-transfer training curves: IWR achieves higher success rate than CRL, CRTR, and sparse-reward baselines" />
+              </figure>
+            </div>
+            <div class="ah-col">
+              <figure class="figure">
+                <video src="assets/video/goal16_homography_all_algorithms.mp4" controls muted loop playsinline></video>
+              </figure>
+              <div class="ah-labels">
+                <div class="ah-label highlight">IWR (Ours)<br /><strong>12/20</strong></div>
+                <div class="ah-label">SGCRL<br />5/20</div>
+                <div class="ah-label">CRTR<br />2/20</div>
+                <div class="ah-label">PPO<br />0/20</div>
+                <div class="ah-label">SAC<br />0/20</div>
+                <div class="ah-label">SAC+HER<br />0/20</div>
+                <div class="ah-label">SAC+HINT<br />0/20</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="container">
+      <p>Page template for the IWR project page.</p>
+    </div>
+  </footer>
+
+</body>
+</html>
